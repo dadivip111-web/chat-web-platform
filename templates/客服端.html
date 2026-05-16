@@ -45,10 +45,7 @@ body{display:flex;height:100vh;font-family:微软雅黑;}
 </div>
 
 <script>
-// ======================
-// 我只改了这一行！适配云服务器 wss 加密连接
-// ======================
-let socket = io({ transports: ['websocket'] });
+let socket = io("https://chat-web-platform-production.up.railway.app", { transports: ['websocket'] });
 
 let nowuid = "";
 let userlist = document.getElementById("userlist");
