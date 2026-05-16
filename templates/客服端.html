@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.socket.io/4.4.1/socket.io.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{display:flex;height:100vh;font-family:微软雅黑;}
+.left{width:240px;background:#fff;border-right:1px solid #eee;}
+.ltop{height:50px;background:#2d8cf0;color:#fff;text-align:center;line-height:50px;}
+.userlist{padding:10px;}
+.useritem{padding:8px;border-bottom:1px solid #eee;cursor:pointer;}
+.active{background:#e6f7ff;}
+.red{background:red;color:#fff;font-size:12px;padding:2px 5px;border-radius:5px;}
+.right{flex:1;display:flex;flex-direction:column;}
+.rtop{height:50px;line-height:50px;padding:0 15px;border-bottom:1px solid #eee;}
+.rbox{flex:1;padding:15px;overflow:auto;background:#fafafa;}
+.msgleft{display:flex;justify-content:flex-start;margin:10px 0;}
+.msgright{display:flex;justify-content:flex-end;margin:10px 0;}
+.textl{background:#fff;padding:8px 12px;border-radius:10px;border:1px solid #eee;max-width:70%;word-break:break-all;}
+.textr{background:#2d8cf0;color:#fff;padding:8px 12px;border-radius:10px;max-width:70%;word-break:break-all;}
+.rfoot{height:60px;display:flex;align-items:center;padding:0 15px;background:#fff;border-top:1px solid #eee;gap:8px;}
+#cImgInput{display:none;}
+.cImgBtn{width:36px;height:36px;border:1px solid #ddd;border-radius:50%;text-align:center;line-height:36px;cursor:pointer;}
+#cinp{flex:1;height:40px;border:1px solid #ddd;border-radius:20px;padding:0 15px;outline:none;}
+#cbtn{width:70px;height:40px;border:none;background:#2d8cf0;color:#fff;border-radius:20px;cursor:pointer;}
+.imgMsg{max-width:200px;border-radius:10px;}
+</style>
+</head>
+<body>
+<div class="left">
+    <div class="ltop">用户列表</div>
+    <div id="userlist"></div>
+</div>
+<div class="right">
+    <div class="rtop" id="nowuser">未选择用户</div>
+    <div class="rbox" id="rchat"></div>
+    <div class="rfoot">
+        <label class="cImgBtn" for="cImgInput">🖼️</label>
+        <input type="file" id="cImgInput" accept="image/*">
+        <input id="cinp" placeholder="回复消息">
+        <button id="cbtn">发送</button>
+    </div>
+</div>
+
+<script>
+// ======================
+// 我只改了这一行！适配云服务器 wss 加密连接
+// ======================
+let socket = io({ transports: ['websocket'] });
+
+let nowuid = "";
+let userlist = document.getElementById("userlist");
+let rchat = document.getElementById("rchat");
+let cinp = document.getElementById("cinp");
+let cbtn = document.getElementById("cbtn");
+let cImgInput = document.getElementById("cImgInput");
+let lastLen = 0;
+
+function loaduser(){
+    fetch("/getuser").then(res=>res.json()).then(data=>{
+        let html = "";
+        for(let i in data){
+            let redTxt = data[i].num>0 ? `<span class="red">${data[i].num}</span>` : "";
+            html += `<div class="useritem" data-id="${i}">访客${i.slice(-4)} ${redTxt}</div>`;
+        }
+        userlist.innerHTML = html;
+        document.querySelectorAll(".useritem").forEach(item=>{
+            item.onclick = function(){
+                nowuid = this.dataset.id;
+                document.getElementById("nowuser").innerText = "聊天用户："+nowuid.slice(-4);
+                lastLen = 0;
+                loadchat();
+                socket.emit("readnum",nowuid);
+            }
+        })
+    })
+}
+
+function loadchat(){
+    if(!nowuid) return;
+    fetch("/getchat/"+nowuid).then(res=>res.json()).then(list=>{
+        if(list.length === lastLen) return;
+        lastLen = list.length;
+        let html = "";
+        list.forEach(v=>{
+            if(v.isImg){
+                html += v.type=="user"
+                ? `<div class="msgleft"><img src="${v.msg}" class="imgMsg"></div>`
+                : `<div class="msgright"><img src="${v.msg}" class="imgMsg"></div>`;
+            }else{
+                html += v.type=="user"
+                ? `<div class="msgleft"><div class="textl">${v.msg}</div></div>`
+                : `<div class="msgright"><div class="textr">${v.msg}</div></div>`;
+            }
+        })
+        rchat.innerHTML = html;
+        rchat.scrollTop = rchat.scrollHeight;
+    })
+}
+
+function csend(){
+    if(!nowuid) return;
+    let val = cinp.value.trim();
+    if(!val) return;
+    socket.emit("chatmsg",{uid:nowuid,type:"kefu",msg:val,isImg:false});
+    cinp.value = "";
+    loadchat();
+}
+
+cbtn.onclick = csend;
+
+cinp.onkeydown = function(e){
+    if(e.key !== "Enter"){
+        return true;
+    }
+    e.preventDefault();
+    csend();
+}
+
+cImgInput.onchange = function(){
+    if(!nowuid) return;
+    let file = this.files[0];
+    let reader = new FileReader();
+    reader.onload = function(){
+        socket.emit("chatmsg",{uid:nowuid,type:"kefu",msg:reader.result,isImg:true});
+        loadchat();
+    }
+    reader.readAsDataURL(file);
+}
+
+setInterval(loadchat,1000);
+setInterval(loaduser,2000);
+socket.on("pushmsg",loadchat);
+
+loaduser();
+</script>
+</body>
+</html>

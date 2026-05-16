@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<script src="https://cdn.socket.io/4.4.1/socket.io.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-overflow-scrolling:touch;}
+html,body{
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#f5f5f5;
+  font-family:system-ui, -apple-system, BlinkMacSystemFont, "微软雅黑", sans-serif;
+}
+body{
+  /* 适配苹果底部安全区 */
+  padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+}
+.top{
+  height:50px;
+  background:#2d8cf0;
+  color:#fff;
+  text-align:center;
+  line-height:50px;
+}
+.tips-bar{
+  background:#fff8e6;
+  color:#d48806;
+  text-align:center;
+  padding:7px 12px;
+  font-size:13px;
+  border-bottom:1px solid #eee;
+}
+.wrap{
+  display:flex;
+  flex-direction:column;
+  height:100vh;
+  /* 给底部输入框预留足够空间 */
+  padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+}
+.box{
+  flex:1;
+  padding:15px;
+  overflow-y:auto;
+  background:#f5f5f5;
+}
+.foot{
+  height:60px;
+  display:flex;
+  align-items:center;
+  padding:0 15px 12px;
+  background:#fff;
+  gap:8px;
+  border-top:1px solid #eee;
+  /* 再给输入框加一点底部内边距，彻底避开Safari工具栏 */
+  padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+}
+#imgInput{display:none;}
+.imgBtn{
+  width:36px;
+  height:36px;
+  border:1px solid #ddd;
+  border-radius:50%;
+  text-align:center;
+  line-height:36px;
+  cursor:pointer;
+  flex-shrink:0;
+}
+#inp{
+  flex:1;
+  height:40px;
+  border:1px solid #ddd;
+  border-radius:20px;
+  padding:0 15px;
+  outline:none;
+  font-size:15px;
+}
+#btn{
+  width:70px;
+  height:40px;
+  border:none;
+  background:#2d8cf0;
+  color:#fff;
+  border-radius:20px;
+  cursor:pointer;
+  flex-shrink:0;
+}
+.msg1{display:flex;justify-content:flex-end;margin:8px 0;}
+.msg2{display:flex;justify-content:flex-start;margin:8px 0;}
+.t1{
+  background:#2d8cf0;
+  color:#fff;
+  padding:9px 13px;
+  border-radius:12px;
+  max-width:72%;
+  word-break:break-all;
+}
+.t2{
+  background:#fff;
+  padding:9px 13px;
+  border-radius:12px;
+  border:1px solid #eee;
+  max-width:72%;
+  word-break:break-all;
+}
+.imgMsg{max-width:200px;border-radius:10px;}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<div class="top">客服-可可</div>
+<div class="tips-bar">消息已查收，静待回复即可，我是@Kk0508，推荐使用Safew进行日常交流，使用流畅更省心</div>
+<div class="box" id="chatbox"></div>
+<div class="foot">
+<label class="imgBtn" for="imgInput">🖼️</label>
+<input type="file" id="imgInput" accept="image/*">
+<input id="inp" placeholder="输入消息">
+<button id="btn">发送</button>
+</div>
+</div>
+
+<script>
+// ======================
+// 我只改了这一行！适配云服务器
+// ======================
+let socket = io({ transports: ['websocket'] });
+
+let uid = localStorage.getItem("chatUserId");
+if(!uid){uid = Math.random().toString(36).slice(2,10);localStorage.setItem("chatUserId",uid);}
+
+let chatbox = document.getElementById("chatbox");
+let inp = document.getElementById("inp");
+let btn = document.getElementById("btn");
+let imgInput = document.getElementById("imgInput");
+let lastMsgCount = 0;
+
+function autoGetMessage() {
+    fetch("/getchat/"+uid).then(res=>res.json()).then(list=>{
+        if(list.length > lastMsgCount){
+            chatbox.innerHTML = "";
+            list.forEach(item=>{
+                addMsg(item.msg, item.type === "user", item.isImg);
+            });
+            lastMsgCount = list.length;
+        }
+    });
+}
+
+setInterval(autoGetMessage, 1000);
+autoGetMessage();
+
+function addMsg(content, isMe, isImg) {
+    let div = document.createElement("div");
+    div.className = isMe ? "msg1" : "msg2";
+    div.innerHTML = isImg 
+      ? `<img src="${content}" class="imgMsg">` 
+      : `<div class="${isMe ? 't1' : 't2'}">${content}</div>`;
+    chatbox.appendChild(div);
+    chatbox.scrollTop = chatbox.scrollHeight;
+}
+
+function sendText() {
+    let val = inp.value.trim();
+    if(!val)return;
+    socket.emit("chatmsg", {uid:uid, type:"user", msg:val, isImg:false});
+    inp.value = "";
+}
+
+imgInput.onchange = function(){
+    let file = this.files[0];
+    if(!file)return;
+    let reader = new FileReader();
+    reader.onload = ()=>{
+        socket.emit("chatmsg",{uid:uid,type:"user",msg:reader.result,isImg:true});
+        this.value="";
+    }
+    reader.readAsDataURL(file);
+};
+
+btn.onclick = sendText;
+inp.onkeydown = e=>{if(e.key==="Enter")sendText();};
+socket.on("pushmsg",autoGetMessage);
+</script>
+</body>
+</html>
